@@ -1,0 +1,11 @@
+[package]
+name = "allophone-command-matcher"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Offline few-shot acoustic command matcher using MFCC+Delta embeddings and DTW for atypical speech."
+
+[dependencies]
+allophone-protocol.workspace = true
+rustfft.workspace = true
+serde.workspace = true

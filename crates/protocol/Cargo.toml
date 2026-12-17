@@ -1,0 +1,11 @@
+[package]
+name = "allophone-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared domain types and API contracts for Allophone desktop client and control plane."
+
+[dependencies]
+serde.workspace = true
+uuid.workspace = true
+chrono.workspace = true

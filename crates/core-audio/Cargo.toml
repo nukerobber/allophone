@@ -1,0 +1,13 @@
+[package]
+name = "allophone-core-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "WASAPI audio capture, 16kHz resampling, and pause-tolerant adaptive VAD for atypical speech."
+
+[dependencies]
+allophone-protocol.workspace = true
+anyhow.workspace = true
+cpal.workspace = true
+hound.workspace = true
+tracing.workspace = true

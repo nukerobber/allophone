@@ -1,0 +1,32 @@
+[package]
+name = "allophone-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Allophone Windows-first accessible desktop voice controller (Tauri v2)."
+
+[lib]
+name = "allophone_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+allophone-protocol.workspace = true
+allophone-core-audio.workspace = true
+allophone-command-matcher.workspace = true
+allophone-dictation-engine.workspace = true
+allophone-win-executor.workspace = true
+
+anyhow.workspace = true
+chrono.workspace = true
+reqwest.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-global-shortcut = "2"

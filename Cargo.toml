@@ -1,0 +1,44 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/protocol",
+    "crates/core-audio",
+    "crates/command-matcher",
+    "crates/dictation-engine",
+    "crates/win-executor",
+    "apps/desktop/src-tauri",
+    "services/control-plane",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+allophone-protocol = { path = "crates/protocol" }
+allophone-core-audio = { path = "crates/core-audio" }
+allophone-command-matcher = { path = "crates/command-matcher" }
+allophone-dictation-engine = { path = "crates/dictation-engine" }
+allophone-win-executor = { path = "crates/win-executor" }
+
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+uuid = { version = "1.11", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tokio = { version = "1.42", features = ["full"] }
+cpal = "0.15"
+hound = "3.5"
+rustfft = "6.2"
+rusqlite = { version = "0.32", features = ["bundled"] }
+axum = "0.7"
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+tower-http = { version = "0.6", features = ["cors", "limit", "trace"] }
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }

@@ -1,0 +1,8 @@
+requests>=2.32.0
+numpy>=1.26.0
+# Install PyTorch for your hardware (ROCm 6.x on Ubuntu for RX 7600, or CUDA/CPU):
+# torch>=2.4.0
+transformers>=4.46.0
+peft>=0.13.0
+accelerate>=1.0.0
+jiwer>=3.0.4
