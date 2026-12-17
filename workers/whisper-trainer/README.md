@@ -7,9 +7,8 @@ Pull-based training worker that connects to `services/control-plane`, fine-tunes
    ```powershell
    cargo run -p allophone-control-plane
    ```
-2. Terminal 2 — Start the worker in dry-run validation mode:
+2. Terminal 2 — Start the worker in dry-run validation mode (uses Python stdlib only, no `pip install` needed):
    ```powershell
-   pip install requests
    python workers\whisper-trainer\worker.py --dry-run
    ```
 3. In the Allophone Desktop app → **Personal Dictation (v0.2)** tab:

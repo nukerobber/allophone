@@ -27,10 +27,10 @@ import subprocess
 import tarfile
 import tempfile
 import time
+import urllib.error
+import urllib.request
 import wave
 from pathlib import Path
-
-import requests
 
 CONTROL_PLANE_URL = os.environ.get("ALLOPHONE_CONTROL_PLANE", "http://127.0.0.1:8787").rstrip("/")
 WORKER_ID = os.environ.get("ALLOPHONE_WORKER_ID", "local-worker-1")
@@ -60,16 +60,44 @@ def detect_backend() -> tuple[str, int]:
     return "cpu", 0
 
 
+def http_json(method: str, url: str, payload: dict | None = None, timeout: int = 30) -> tuple[int, dict | None]:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read()
+        if resp.status == 204 or not raw:
+            return resp.status, None
+        return resp.status, json.loads(raw.decode("utf-8"))
+
+
+def http_get_bytes(url: str, timeout: int = 60) -> bytes:
+    req = urllib.request.Request(url, method="GET")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def http_put_bytes(url: str, data: bytes, timeout: int = 180) -> None:
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={"Content-Type": "application/octet-stream"},
+        method="PUT",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        resp.read()
+
+
 def claim_next_job(backend: str, vram_gb: int) -> dict | None:
-    resp = requests.post(
+    status, body = http_json(
+        "POST",
         f"{CONTROL_PLANE_URL}/v1/worker/claim",
-        json={"worker_id": WORKER_ID, "backend": backend, "vram_gb": vram_gb},
+        {"worker_id": WORKER_ID, "backend": backend, "vram_gb": vram_gb},
         timeout=15,
     )
-    if resp.status_code == 204:
+    if status == 204:
         return None
-    resp.raise_for_status()
-    return resp.json()
+    return body
 
 
 def safe_extract_tar(tar_path: Path, dest_dir: Path) -> list[dict]:
@@ -314,27 +342,25 @@ def main() -> None:
 
             workdir = Path(tempfile.mkdtemp(prefix=f"allophone-{job_id}-"))
             try:
-                ds_resp = requests.get(
+                ds_bytes = http_get_bytes(
                     f"{CONTROL_PLANE_URL}/v1/worker/jobs/{job_id}/dataset", timeout=60
                 )
-                ds_resp.raise_for_status()
-                (workdir / "dataset.tar").write_bytes(ds_resp.content)
+                (workdir / "dataset.tar").write_bytes(ds_bytes)
 
                 artifact_path, metrics = run_lora_training_pipeline(
                     job, workdir, backend, args.dry_run
                 )
 
-                with artifact_path.open("rb") as fh:
-                    up = requests.put(
-                        f"{CONTROL_PLANE_URL}/v1/worker/jobs/{job_id}/artifact",
-                        data=fh,
-                        timeout=180,
-                    )
-                    up.raise_for_status()
+                http_put_bytes(
+                    f"{CONTROL_PLANE_URL}/v1/worker/jobs/{job_id}/artifact",
+                    artifact_path.read_bytes(),
+                    timeout=180,
+                )
 
-                requests.post(
+                http_json(
+                    "POST",
                     f"{CONTROL_PLANE_URL}/v1/worker/jobs/{job_id}/complete",
-                    json={
+                    {
                         "worker_id": WORKER_ID,
                         "success": True,
                         "error_message": None,
@@ -342,7 +368,7 @@ def main() -> None:
                         "artifact_filename": artifact_path.name,
                     },
                     timeout=30,
-                ).raise_for_status()
+                )
                 print(
                     f"[allophone-worker] completed job {job_id} "
                     f"(WER={metrics['eval_wer']:.2%}, CER={metrics['eval_cer']:.2%}); "
@@ -350,20 +376,24 @@ def main() -> None:
                 )
             except Exception as exc:
                 print(f"[allophone-worker] job {job_id} failed: {exc}")
-                requests.post(
-                    f"{CONTROL_PLANE_URL}/v1/worker/jobs/{job_id}/complete",
-                    json={
-                        "worker_id": WORKER_ID,
-                        "success": False,
-                        "error_message": str(exc),
-                        "metrics": None,
-                        "artifact_filename": None,
-                    },
-                    timeout=30,
-                )
+                try:
+                    http_json(
+                        "POST",
+                        f"{CONTROL_PLANE_URL}/v1/worker/jobs/{job_id}/complete",
+                        {
+                            "worker_id": WORKER_ID,
+                            "success": False,
+                            "error_message": str(exc),
+                            "metrics": None,
+                            "artifact_filename": None,
+                        },
+                        timeout=30,
+                    )
+                except urllib.error.URLError:
+                    pass
             finally:
                 shutil.rmtree(workdir, ignore_errors=True)
-        except requests.RequestException as exc:
+        except urllib.error.URLError as exc:
             print(f"[allophone-worker] control plane unreachable: {exc}")
             time.sleep(POLL_INTERVAL_SEC)
 

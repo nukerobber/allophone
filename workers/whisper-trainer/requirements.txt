@@ -1,4 +1,5 @@
-requests>=2.32.0
+# Dry-run mode uses Python stdlib only (no pip install required).
+# Full GPU/CPU Whisper LoRA training requires:
 numpy>=1.26.0
 # Install PyTorch for your hardware (ROCm 6.x on Ubuntu for RX 7600, or CUDA/CPU):
 # torch>=2.4.0
