@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     One-click full-stack developer launcher for Allophone.
     Verifies toolchains, installs frontend deps if needed, optionally runs tests,

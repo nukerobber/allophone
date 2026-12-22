@@ -491,6 +491,15 @@
             {:else}
               No action taken
             {/if}
+            {#if appState.dictation.last_dictation && latest.command_id === 'dictation'}
+              <button
+                type="button"
+                class="btn diag-toggle fix-dict-btn"
+                onclick={() => (activeTab = 'dictation')}
+              >
+                Fix &amp; Teach Allophone
+              </button>
+            {/if}
           </div>
 
           {#if showDiagnostics && latest.candidates && latest.candidates.length > 0}
@@ -640,9 +649,29 @@
           appState = await api.setInputMode(mode);
           announcement = `Speech input mode changed to ${mode.replace('_', ' ')}.`;
         }}
+        onSetPunctuation={async (enabled) => {
+          appState = await api.setPunctuationEnabled(enabled);
+          announcement = enabled ? 'Spoken punctuation enabled.' : 'Spoken punctuation disabled.';
+        }}
         onSetWhisperCliPath={async (path) => {
           appState = await api.setWhisperCliPath(path);
           announcement = 'Saved offline whisper-cli path.';
+        }}
+        onInstallWhisperCli={async () => {
+          appState = await api.installWhisperCli();
+          announcement = 'Downloaded and configured official whisper-cli.exe runtime.';
+        }}
+        onAddCustomPhrase={async (category, text) => {
+          appState = await api.addCustomDictationPhrase(category, text);
+          announcement = `Added custom phrase under ${category}.`;
+        }}
+        onRemoveCustomPhrase={async (phraseId) => {
+          appState = await api.removeCustomDictationPhrase(phraseId);
+          announcement = 'Removed custom phrase from recording deck.';
+        }}
+        onSaveCorrection={async (correctedText) => {
+          appState = await api.saveDictationCorrection(correctedText);
+          announcement = 'Saved dictation correction clip to your local training deck.';
         }}
         onStartRecordPhrase={async (phraseId) => {
           appState = await api.startRecordingDictationPhrase(phraseId);
@@ -997,8 +1026,16 @@
   }
 
   .recent-match {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
     font-size: 0.95rem;
     color: var(--text-primary);
+  }
+
+  .fix-dict-btn {
+    margin-left: auto;
   }
 
   .commands-list {

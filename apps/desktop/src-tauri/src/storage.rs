@@ -16,6 +16,7 @@ pub struct ProfileStore {
     samples_dir: PathBuf,
     dictation_dir: PathBuf,
     models_dir: PathBuf,
+    runtime_dir: PathBuf,
 }
 
 impl ProfileStore {
@@ -24,9 +25,11 @@ impl ProfileStore {
         let samples_dir = data_dir.join("samples");
         let dictation_dir = data_dir.join("dictation_clips");
         let models_dir = data_dir.join("models");
+        let runtime_dir = data_dir.join("runtime");
         std::fs::create_dir_all(&samples_dir)?;
         std::fs::create_dir_all(&dictation_dir)?;
         std::fs::create_dir_all(&models_dir)?;
+        std::fs::create_dir_all(&runtime_dir)?;
 
         let db_path = data_dir.join("allophone_profile.sqlite");
         let conn = Connection::open(&db_path)
@@ -37,6 +40,7 @@ impl ProfileStore {
             samples_dir,
             dictation_dir,
             models_dir,
+            runtime_dir,
         };
         store.init_schema()?;
         store.seed_defaults_if_empty()?;
@@ -52,8 +56,16 @@ impl ProfileStore {
         self.dictation_dir.join(format!("{phrase_id}.wav"))
     }
 
+    pub fn last_dictation_wav_path(&self) -> PathBuf {
+        self.dictation_dir.join("_last_dictation.wav")
+    }
+
     pub fn model_file_path(&self, filename: &str) -> PathBuf {
         self.models_dir.join(filename)
+    }
+
+    pub fn runtime_dir(&self) -> &Path {
+        &self.runtime_dir
     }
 
     fn init_schema(&self) -> Result<()> {
@@ -76,6 +88,12 @@ impl ProfileStore {
             CREATE TABLE IF NOT EXISTS dictation_clips (
                 phrase_id TEXT PRIMARY KEY,
                 duration_ms INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS custom_phrases (
+                id TEXT PRIMARY KEY,
+                category TEXT NOT NULL,
+                text TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
             ",
@@ -226,7 +244,25 @@ impl ProfileStore {
             .filter_map(|r| r.ok())
             .collect();
 
-        let mut phrases = default_dictation_phrases();
+        let mut cstmt = self.conn.prepare(
+            "SELECT id, category, text FROM custom_phrases ORDER BY created_at DESC",
+        )?;
+        let mut phrases: Vec<DictationPhrase> = cstmt
+            .query_map([], |row| {
+                Ok(DictationPhrase {
+                    id: row.get(0)?,
+                    category: row.get(1)?,
+                    text: row.get(2)?,
+                    recorded: false,
+                    duration_ms: None,
+                    is_custom: true,
+                })
+            })?
+            .filter_map(|r| r.ok())
+            .collect();
+
+        phrases.extend(default_dictation_phrases());
+
         for p in &mut phrases {
             if let Some(&dur) = recorded_map.get(&p.id) {
                 if self.dictation_clip_path(&p.id).exists() {
@@ -236,6 +272,32 @@ impl ProfileStore {
             }
         }
         Ok(phrases)
+    }
+
+    pub fn add_custom_phrase(&self, id: &str, category: &str, text: &str) -> Result<()> {
+        let now = chrono::Utc::now().to_rfc3339();
+        self.conn.execute(
+            "INSERT INTO custom_phrases (id, category, text, created_at) VALUES (?1, ?2, ?3, ?4)",
+            params![id, category, text, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_custom_phrase(&self, phrase_id: &str) -> Result<()> {
+        self.delete_dictation_clip_entry(phrase_id)?;
+        self.conn.execute(
+            "DELETE FROM custom_phrases WHERE id = ?1",
+            params![phrase_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn load_punctuation_enabled(&self) -> bool {
+        self.load_setting("punctuation_enabled").unwrap_or(true)
+    }
+
+    pub fn save_punctuation_enabled(&self, enabled: bool) -> Result<()> {
+        self.save_setting("punctuation_enabled", &enabled)
     }
 
     pub fn save_dictation_clip_entry(&self, phrase_id: &str, duration_ms: u32) -> Result<()> {

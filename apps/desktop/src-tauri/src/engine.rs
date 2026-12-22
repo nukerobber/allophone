@@ -7,12 +7,14 @@ use allophone_core_audio::{
     compute_rms, read_wav_16k_mono, trim_silence, write_wav_16k_mono, AdaptiveVad,
     AudioCaptureHandle, VadEvent,
 };
-use allophone_dictation_engine::WhisperCliTranscriber;
+use allophone_dictation_engine::{
+    apply_spoken_punctuation, detect_whisper_cli, WhisperCliTranscriber,
+};
 use allophone_protocol::{
     ActivationMode, AppStateSnapshot, CandidateScore, DesktopAction, DictationModelInfo,
     DictationPhrase, DictationState, FeedbackConfig, HudKind, HudNotification, InputMode,
-    ListeningState, MatchResult, MatcherConfig, TrainingJobRecord, VadConfig, VoiceCommand,
-    CONFIRMATION_TIMEOUT_SECS, TARGET_SAMPLE_RATE,
+    LastDictationRecord, ListeningState, MatchResult, MatcherConfig, TrainingJobRecord, VadConfig,
+    VoiceCommand, CONFIRMATION_TIMEOUT_SECS, TARGET_SAMPLE_RATE,
 };
 use allophone_win_executor::{platform_executor, ActionExecutor, DryRunExecutor};
 use anyhow::{anyhow, Result};
@@ -48,9 +50,11 @@ pub struct EngineState {
     pub input_mode: InputMode,
     pub device_fingerprint: String,
     pub whisper_cli_path: Option<String>,
+    pub punctuation_enabled: bool,
     pub dictation_phrases: Vec<DictationPhrase>,
     pub active_model: Option<DictationModelInfo>,
     pub active_job: Option<TrainingJobRecord>,
+    pub last_dictation: Option<LastDictationRecord>,
     pub recording_target_command: Option<String>,
     pub recording_dictation_phrase: Option<String>,
     pub recording_buffer: Vec<f32>,
@@ -71,6 +75,7 @@ impl EngineState {
         let input_mode = store.load_input_mode();
         let device_fingerprint = store.load_or_create_device_fingerprint()?;
         let whisper_cli_path = store.load_whisper_cli_path();
+        let punctuation_enabled = store.load_punctuation_enabled();
         let dictation_phrases = store.load_dictation_phrases()?;
         let active_model = store.load_active_model();
         let active_job = store.load_active_job();
@@ -103,9 +108,11 @@ impl EngineState {
             input_mode,
             device_fingerprint,
             whisper_cli_path,
+            punctuation_enabled,
             dictation_phrases,
             active_model,
             active_job,
+            last_dictation: None,
             recording_target_command: None,
             recording_dictation_phrase: None,
             recording_buffer: Vec::new(),
@@ -132,9 +139,16 @@ impl EngineState {
                 input_mode: self.input_mode,
                 device_fingerprint: self.device_fingerprint.clone(),
                 whisper_cli_path: self.whisper_cli_path.clone(),
+                whisper_cli_detected: detect_whisper_cli(
+                    self.whisper_cli_path.as_deref(),
+                    self.store.runtime_dir(),
+                )
+                .map(|p| p.to_string_lossy().to_string()),
+                punctuation_enabled: self.punctuation_enabled,
                 phrases: self.dictation_phrases.clone(),
                 active_model: self.active_model.clone(),
                 active_job: self.active_job.clone(),
+                last_dictation: self.last_dictation.clone(),
             },
         }
     }
@@ -459,15 +473,23 @@ fn run_dictation_transcribe(
         let Some(model) = guard.active_model.clone() else {
             return;
         };
+        let resolved_cli = detect_whisper_cli(
+            guard.whisper_cli_path.as_deref(),
+            guard.store.runtime_dir(),
+        )
+        .map(|p| p.to_string_lossy().to_string())
+        .or_else(|| guard.whisper_cli_path.clone());
         (
             model,
-            guard.whisper_cli_path.clone(),
+            resolved_cli,
+            guard.punctuation_enabled,
             guard.practice_mode,
             guard.feedback_config.hud_enabled,
+            guard.store.last_dictation_wav_path(),
         )
     };
 
-    let (model, cli_path, practice_mode, hud_enabled) = setup;
+    let (model, cli_path, punctuation_enabled, practice_mode, hud_enabled, last_wav_path) = setup;
     let transcriber = WhisperCliTranscriber::new(cli_path.as_deref(), &model.file_path, "en");
 
     match transcriber.transcribe(samples) {
@@ -475,28 +497,50 @@ fn run_dictation_transcribe(
             if tx.clean_text.is_empty() {
                 return;
             }
+            let final_text = if punctuation_enabled {
+                apply_spoken_punctuation(&tx.clean_text)
+            } else {
+                tx.clean_text.clone()
+            };
+            if final_text.is_empty() {
+                return;
+            }
+
+            // Persist the latest dictated clip locally so the user can correct mistakes
+            // and feed them back into their next Whisper LoRA fine-tuning dataset.
+            let _ = write_wav_16k_mono(&last_wav_path, samples);
+            let duration_ms = ((samples.len() as u64 * 1000) / TARGET_SAMPLE_RATE as u64) as u32;
+
+            let trailing = if final_text.ends_with('\n') { "" } else { " " };
             let action = DesktopAction::TypeText {
-                text: format!("{} ", tx.clean_text),
+                text: format!("{final_text}{trailing}"),
             };
             let exec: &dyn ActionExecutor = if practice_mode { dry_exec } else { real_exec };
             let executed = exec.execute(&action).is_ok();
 
+            let now = Utc::now();
             let result = MatchResult {
                 command_id: "dictation".into(),
-                label: format!("Dictated: {}", tx.clean_text),
+                label: format!("Dictated: {final_text}"),
                 confidence: 1.0,
                 runner_up_margin: 1.0,
                 accepted: true,
                 executed,
                 needs_confirmation: false,
                 practice_mode,
-                timestamp: Utc::now(),
+                timestamp: now,
                 candidates: Vec::new(),
                 reject_reason: None,
             };
 
             let snapshot = {
                 let mut guard = state_arc.lock().unwrap();
+                guard.last_dictation = Some(LastDictationRecord {
+                    raw_text: tx.clean_text,
+                    final_text: final_text.clone(),
+                    duration_ms,
+                    timestamp: now,
+                });
                 guard.recent_matches.insert(0, result.clone());
                 guard.recent_matches.truncate(15);
                 guard.snapshot()
@@ -513,7 +557,7 @@ fn run_dictation_transcribe(
                     } else {
                         HudKind::Executed
                     },
-                    title: tx.clean_text,
+                    title: final_text,
                     detail: if practice_mode {
                         "Dictation simulated (Practice Mode)".into()
                     } else {

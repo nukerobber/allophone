@@ -8,7 +8,12 @@
     audioRms: number;
     onSaveUrl: (url: string) => void;
     onSetInputMode: (mode: InputMode) => Promise<void>;
+    onSetPunctuation: (enabled: boolean) => Promise<void>;
     onSetWhisperCliPath: (path: string | null) => Promise<void>;
+    onInstallWhisperCli: () => Promise<void>;
+    onAddCustomPhrase: (category: string, text: string) => Promise<void>;
+    onRemoveCustomPhrase: (phraseId: string) => Promise<void>;
+    onSaveCorrection: (correctedText: string) => Promise<void>;
     onStartRecordPhrase: (phraseId: string) => Promise<void>;
     onStopRecordPhrase: () => Promise<void>;
     onPlayPhrase: (phraseId: string) => Promise<void>;
@@ -26,7 +31,12 @@
     audioRms,
     onSaveUrl,
     onSetInputMode,
+    onSetPunctuation,
     onSetWhisperCliPath,
+    onInstallWhisperCli,
+    onAddCustomPhrase,
+    onRemoveCustomPhrase,
+    onSaveCorrection,
     onStartRecordPhrase,
     onStopRecordPhrase,
     onPlayPhrase,
@@ -42,6 +52,9 @@
   let urlInput = $state('http://127.0.0.1:8787');
   let cliPathInput = $state('');
   let localModelPath = $state('');
+  let customCategory = $state('Names');
+  let customText = $state('');
+  let correctionInput = $state('');
   let baseModel = $state<BaseWhisperModel>('small');
   let language = $state('en');
   let healthStatus = $state<string | null>(null);
@@ -55,6 +68,12 @@
 
   $effect(() => {
     cliPathInput = dictation.whisper_cli_path ?? '';
+  });
+
+  $effect(() => {
+    if (dictation.last_dictation) {
+      correctionInput = dictation.last_dictation.final_text;
+    }
   });
 
   // Auto-poll active Control Plane training jobs every 3 seconds while queued/training.
@@ -183,6 +202,59 @@
         <strong>Dictation Only</strong> modes offline.
       </p>
     {/if}
+
+    <div class="punct-row">
+      <button
+        type="button"
+        class="btn"
+        aria-pressed={dictation.punctuation_enabled}
+        onclick={() =>
+          runAction('Updating punctuation…', () =>
+            onSetPunctuation(!dictation.punctuation_enabled),
+          )}
+      >
+        {dictation.punctuation_enabled
+          ? 'Spoken Punctuation: On'
+          : 'Spoken Punctuation: Off'}
+      </button>
+      <span class="punct-cheat">
+        Say <code>"period"</code>, <code>"comma"</code>, <code>"question mark"</code>,
+        <code>"exclamation mark"</code>, <code>"new line"</code>, or
+        <code>"new paragraph"</code> while dictating.
+      </span>
+    </div>
+
+    {#if dictation.last_dictation}
+      <div class="correction-box">
+        <div class="row-between">
+          <strong>Incremental Correction Loop — Fix Last Dictated Clip</strong>
+          <span class="badge badge-warn">
+            {(dictation.last_dictation.duration_ms / 1000).toFixed(1)}s clip saved locally
+          </span>
+        </div>
+        <p class="desc">
+          If Allophone misheard a word, type what you actually meant below. The audio clip and
+          corrected text will be added to your dataset so your next LoRA training run fixes it.
+        </p>
+        <div class="form-row">
+          <input
+            type="text"
+            class="text-input grow-input"
+            aria-label="Corrected text for last dictated clip"
+            bind:value={correctionInput}
+          />
+          <button
+            type="button"
+            class="btn btn-primary"
+            disabled={!correctionInput.trim() || busyLabel !== null}
+            onclick={() =>
+              runAction('Saving correction…', () => onSaveCorrection(correctionInput.trim()))}
+          >
+            Save Correction to Training Deck
+          </button>
+        </div>
+      </div>
+    {/if}
   </section>
 
   <!-- 2. Low-Fatigue Guided Phrase Deck -->
@@ -272,7 +344,19 @@
               onclick={() =>
                 runAction('Removing clip…', () => onDeletePhrase(currentPhrase.id))}
             >
-              Remove
+              Clear Audio
+            </button>
+          {/if}
+
+          {#if currentPhrase.is_custom}
+            <button
+              type="button"
+              class="btn btn-danger"
+              disabled={isRecording}
+              onclick={() =>
+                runAction('Deleting custom phrase…', () => onRemoveCustomPhrase(currentPhrase.id))}
+            >
+              Delete Custom Phrase
             </button>
           {/if}
 
@@ -287,6 +371,46 @@
         </div>
       </div>
     {/if}
+
+    <div class="custom-phrase-box">
+      <h3>Add Custom Vocabulary or Personal Phrase</h3>
+      <p class="desc">
+        Teach your personal Whisper model names, medical terms, emails, or phrases you use often.
+      </p>
+      <div class="form-row">
+        <label class="cat-field">
+          <strong>Category</strong>
+          <select class="select-input" bind:value={customCategory}>
+            <option value="Names">Names</option>
+            <option value="Medical">Medical</option>
+            <option value="Email">Email</option>
+            <option value="Work">Work</option>
+            <option value="Custom">Custom</option>
+          </select>
+        </label>
+        <label class="grow-field">
+          <strong>Phrase to Record</strong>
+          <input
+            type="text"
+            class="text-input"
+            bind:value={customText}
+            placeholder="e.g., Please email Dr. Ramirez at clinic@example.org."
+          />
+        </label>
+        <button
+          type="button"
+          class="btn btn-primary align-end"
+          disabled={!customText.trim() || busyLabel !== null}
+          onclick={() =>
+            runAction('Adding custom phrase…', async () => {
+              await onAddCustomPhrase(customCategory, customText.trim());
+              customText = '';
+            })}
+        >
+          + Add to Deck
+        </button>
+      </div>
+    </div>
 
     <div class="deck-filter-row">
       <button
@@ -392,6 +516,9 @@
           {#if job.audio_shredded_at}
             <span class="badge badge-ok">Raw Audio Shredded ✓</span>
           {/if}
+          {#if job.artifact_expires_at}
+            <span class="badge badge-neutral">24h Artifact TTL Active</span>
+          {/if}
         </div>
         <div class="job-actions">
           <button
@@ -420,21 +547,51 @@
 
   <!-- 4. Offline whisper-cli & Direct Local Model Import -->
   <section class="card" aria-labelledby="offline-engine-heading">
-    <h2 id="offline-engine-heading">Offline Runtime Configuration</h2>
-    <p class="desc">
-      Allophone executes your personal GGML model locally via <code>whisper-cli.exe</code> (from
-      <code>whisper.cpp</code>). Leave blank if <code>whisper-cli</code> is already on your Windows
-      PATH.
-    </p>
+    <div class="row-between">
+      <h2 id="offline-engine-heading">Offline Runtime Configuration (whisper-cli.exe)</h2>
+      {#if dictation.whisper_cli_detected}
+        <span class="badge badge-ok">Runtime Detected ✓</span>
+      {:else}
+        <span class="badge badge-warn">Runtime Not Found</span>
+      {/if}
+    </div>
+
+    {#if dictation.whisper_cli_detected}
+      <p class="desc">
+        Active binary: <code class="path-code">{dictation.whisper_cli_detected}</code>
+      </p>
+    {:else}
+      <p class="desc">
+        Allophone runs your personal GGML model offline via official <code>whisper-cli.exe</code>
+        (from <code>ggml-org/whisper.cpp</code>). Install it in one click below or specify a custom
+        path.
+      </p>
+    {/if}
+
+    <div class="runtime-actions">
+      <button
+        type="button"
+        class="btn btn-primary"
+        disabled={busyLabel !== null}
+        onclick={() =>
+          runAction('Downloading official whisper-cli.exe…', () => onInstallWhisperCli())}
+      >
+        {busyLabel === 'Downloading official whisper-cli.exe…'
+          ? 'Downloading whisper-cli.exe…'
+          : dictation.whisper_cli_detected
+            ? 'Reinstall / Update whisper-cli.exe'
+            : 'One-Click Install whisper-cli.exe'}
+      </button>
+    </div>
 
     <div class="form-row">
       <label class="grow-field">
-        <strong>whisper-cli.exe Path (optional)</strong>
+        <strong>Custom whisper-cli.exe Path (optional override)</strong>
         <input
           type="text"
           class="text-input mono"
           bind:value={cliPathInput}
-          placeholder="C:\tools\whisper.cpp\whisper-cli.exe"
+          placeholder="Leave blank to use auto-detected or one-click runtime"
         />
       </label>
       <button
@@ -445,7 +602,7 @@
             onSetWhisperCliPath(cliPathInput.trim() ? cliPathInput.trim() : null),
           )}
       >
-        Save Runtime Path
+        Save Path
       </button>
     </div>
 
@@ -721,5 +878,53 @@
     border-radius: var(--radius-sm);
     padding: 12px 16px;
     font-weight: 600;
+  }
+
+  .punct-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .punct-cheat {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+  }
+
+  .correction-box,
+  .custom-phrase-box {
+    margin-top: 14px;
+    padding: 14px 16px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+  }
+
+  .custom-phrase-box {
+    margin-bottom: 14px;
+  }
+
+  .custom-phrase-box h3 {
+    margin: 0 0 4px 0;
+    font-size: 1rem;
+  }
+
+  .cat-field {
+    flex: 0 0 140px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .grow-input {
+    flex: 1 1 280px;
+  }
+
+  .runtime-actions {
+    margin-bottom: 14px;
   }
 </style>

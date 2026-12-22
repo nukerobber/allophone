@@ -238,6 +238,26 @@ pub struct DictationPhrase {
     pub text: String,
     pub recorded: bool,
     pub duration_ms: Option<u32>,
+    /// True for user-added custom phrases or incremental dictation corrections.
+    #[serde(default)]
+    pub is_custom: bool,
+}
+
+/// Snapshot of the most recent live dictation clip saved for the incremental correction loop.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LastDictationRecord {
+    pub raw_text: String,
+    pub final_text: String,
+    pub duration_ms: u32,
+    pub timestamp: DateTime<Utc>,
+}
+
+/// Status of the local offline `whisper-cli.exe` runtime.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WhisperRuntimeStatus {
+    pub found: bool,
+    pub resolved_path: Option<String>,
+    pub managed_dir: String,
 }
 
 /// Locally installed offline GGML Whisper model (personal LoRA fine-tune or local import).
@@ -259,9 +279,19 @@ pub struct DictationState {
     pub input_mode: InputMode,
     pub device_fingerprint: String,
     pub whisper_cli_path: Option<String>,
+    #[serde(default)]
+    pub whisper_cli_detected: Option<String>,
+    #[serde(default = "default_true")]
+    pub punctuation_enabled: bool,
     pub phrases: Vec<DictationPhrase>,
     pub active_model: Option<DictationModelInfo>,
     pub active_job: Option<TrainingJobRecord>,
+    #[serde(default)]
+    pub last_dictation: Option<LastDictationRecord>,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// Complete desktop application state snapshot sent to the Svelte UI.
@@ -339,6 +369,9 @@ pub struct TrainingJobRecord {
     pub updated_at: DateTime<Utc>,
     /// Timestamp when raw audio clips were permanently shredded.
     pub audio_shredded_at: Option<DateTime<Utc>>,
+    /// Timestamp when the trained model artifact will expire and be purged (24h TTL).
+    #[serde(default)]
+    pub artifact_expires_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -545,6 +578,7 @@ pub fn default_dictation_phrases() -> Vec<DictationPhrase> {
             text: (*text).into(),
             recorded: false,
             duration_ms: None,
+            is_custom: false,
         })
         .collect()
 }

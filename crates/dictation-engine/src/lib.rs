@@ -1,4 +1,5 @@
 pub mod clean;
+pub mod punctuation;
 pub mod tar_pack;
 
 use std::path::{Path, PathBuf};
@@ -9,7 +10,76 @@ use anyhow::{anyhow, Context, Result};
 use uuid::Uuid;
 
 pub use clean::clean_whisper_transcript;
+pub use punctuation::apply_spoken_punctuation;
 pub use tar_pack::build_dataset_tar;
+
+/// Auto-detect `whisper-cli.exe` (or `whisper-cli`) by searching the explicit user setting,
+/// Allophone's managed runtime folder, system `PATH`, and common Windows install folders.
+pub fn detect_whisper_cli(configured: Option<&str>, managed_dir: &Path) -> Option<PathBuf> {
+    if let Some(explicit) = configured.map(str::trim).filter(|s| !s.is_empty()) {
+        let p = PathBuf::from(explicit);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+
+    let exe_names: &[&str] = if cfg!(windows) {
+        &["whisper-cli.exe", "main.exe"]
+    } else {
+        &["whisper-cli", "main"]
+    };
+
+    // 1. Check Allophone's managed runtime folder (including nested zip extraction subdirs).
+    for name in exe_names {
+        let direct = managed_dir.join(name);
+        if direct.is_file() {
+            return Some(direct);
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(managed_dir) {
+        for entry in entries.flatten() {
+            let sub = entry.path();
+            if sub.is_dir() {
+                for name in exe_names {
+                    let nested = sub.join(name);
+                    if nested.is_file() {
+                        return Some(nested);
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Check PATH directories.
+    if let Ok(path_var) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            for name in exe_names {
+                let candidate = dir.join(name);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+
+    // 3. Common Windows tool locations.
+    #[cfg(windows)]
+    {
+        let common = [
+            r"C:\tools\whisper.cpp\whisper-cli.exe",
+            r"C:\tools\whisper.cpp\build\bin\Release\whisper-cli.exe",
+            r"C:\Program Files\whisper.cpp\whisper-cli.exe",
+        ];
+        for path in common {
+            let p = PathBuf::from(path);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+
+    None
+}
 
 /// Result of transcribing a 16kHz mono speech segment via an offline Whisper GGML model.
 #[derive(Debug, Clone)]

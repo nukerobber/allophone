@@ -12,6 +12,7 @@ import type {
   MatcherConfig,
   VadConfig,
   VoiceCommand,
+  WhisperRuntimeStatus,
 } from './types';
 
 export function isTauriRuntime(): boolean {
@@ -125,6 +126,8 @@ let previewState: AppStateSnapshot = {
     input_mode: 'command_only',
     device_fingerprint: 'anon-browser-preview',
     whisper_cli_path: null,
+    whisper_cli_detected: null,
+    punctuation_enabled: true,
     phrases: [
       {
         id: 'phr-01',
@@ -132,6 +135,7 @@ let previewState: AppStateSnapshot = {
         text: 'Hello, thank you for taking the time to speak with me today.',
         recorded: false,
         duration_ms: null,
+        is_custom: false,
       },
       {
         id: 'phr-02',
@@ -139,6 +143,7 @@ let previewState: AppStateSnapshot = {
         text: 'Please give me a moment while I finish writing my reply.',
         recorded: false,
         duration_ms: null,
+        is_custom: false,
       },
       {
         id: 'phr-03',
@@ -146,6 +151,7 @@ let previewState: AppStateSnapshot = {
         text: 'Let us schedule our next meeting for Tuesday morning at ten.',
         recorded: false,
         duration_ms: null,
+        is_custom: false,
       },
       {
         id: 'phr-04',
@@ -153,6 +159,7 @@ let previewState: AppStateSnapshot = {
         text: 'Open the browser and search for the latest accessibility notes.',
         recorded: false,
         duration_ms: null,
+        is_custom: false,
       },
       {
         id: 'phr-05',
@@ -160,10 +167,12 @@ let previewState: AppStateSnapshot = {
         text: 'Bright blue clouds drifted quietly above the silver bridge.',
         recorded: false,
         duration_ms: null,
+        is_custom: false,
       },
     ],
     active_model: null,
     active_job: null,
+    last_dictation: null,
   },
 };
 
@@ -462,7 +471,72 @@ export async function submitTrainingJob(
     created_at: now,
     updated_at: now,
     audio_shredded_at: now,
+    artifact_expires_at: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
   };
+  return notifyPreview();
+}
+
+export async function setPunctuationEnabled(enabled: boolean): Promise<AppStateSnapshot> {
+  if (isTauriRuntime()) return invoke<AppStateSnapshot>('set_punctuation_enabled', { enabled });
+  previewState.dictation.punctuation_enabled = enabled;
+  return notifyPreview();
+}
+
+export async function addCustomDictationPhrase(
+  category: string,
+  text: string,
+): Promise<AppStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<AppStateSnapshot>('add_custom_dictation_phrase', { category, text });
+  }
+  previewState.dictation.phrases.unshift({
+    id: `cst-${Date.now().toString().slice(-6)}`,
+    category: category || 'Custom',
+    text,
+    recorded: false,
+    duration_ms: null,
+    is_custom: true,
+  });
+  return notifyPreview();
+}
+
+export async function removeCustomDictationPhrase(phraseId: string): Promise<AppStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<AppStateSnapshot>('remove_custom_dictation_phrase', { phraseId });
+  }
+  previewState.dictation.phrases = previewState.dictation.phrases.filter((p) => p.id !== phraseId);
+  return notifyPreview();
+}
+
+export async function saveDictationCorrection(correctedText: string): Promise<AppStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<AppStateSnapshot>('save_dictation_correction', { correctedText });
+  }
+  previewState.dictation.phrases.unshift({
+    id: `cor-${Date.now().toString().slice(-6)}`,
+    category: 'Correction',
+    text: correctedText,
+    recorded: true,
+    duration_ms: previewState.dictation.last_dictation?.duration_ms ?? 1800,
+    is_custom: true,
+  });
+  previewState.dictation.last_dictation = null;
+  return notifyPreview();
+}
+
+export async function checkWhisperRuntime(): Promise<WhisperRuntimeStatus> {
+  if (isTauriRuntime()) return invoke<WhisperRuntimeStatus>('check_whisper_runtime');
+  return {
+    found: Boolean(previewState.dictation.whisper_cli_detected),
+    resolved_path: previewState.dictation.whisper_cli_detected,
+    managed_dir: 'AppData/runtime',
+  };
+}
+
+export async function installWhisperCli(): Promise<AppStateSnapshot> {
+  if (isTauriRuntime()) return invoke<AppStateSnapshot>('install_whisper_cli');
+  previewState.dictation.whisper_cli_path = 'AppData/runtime/whisper-cli.exe';
+  previewState.dictation.whisper_cli_detected = 'AppData/runtime/whisper-cli.exe';
   return notifyPreview();
 }
 

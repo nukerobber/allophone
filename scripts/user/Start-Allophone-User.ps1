@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     One-click launcher for Allophone end users (Windows).
     Starts the local self-hosted Control Plane, optional Python trainer worker,

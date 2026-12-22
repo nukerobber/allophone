@@ -34,6 +34,7 @@ from pathlib import Path
 
 CONTROL_PLANE_URL = os.environ.get("ALLOPHONE_CONTROL_PLANE", "http://127.0.0.1:8787").rstrip("/")
 WORKER_ID = os.environ.get("ALLOPHONE_WORKER_ID", "local-worker-1")
+WORKER_TOKEN = os.environ.get("ALLOPHONE_WORKER_TOKEN", "").strip()
 POLL_INTERVAL_SEC = int(os.environ.get("ALLOPHONE_POLL_SEC", "5"))
 WHISPER_CPP_DIR = os.environ.get("WHISPER_CPP_DIR", "").strip()
 OPENAI_WHISPER_DIR = os.environ.get("OPENAI_WHISPER_DIR", "").strip()
@@ -60,9 +61,16 @@ def detect_backend() -> tuple[str, int]:
     return "cpu", 0
 
 
+def _auth_headers(extra: dict[str, str] | None = None) -> dict[str, str]:
+    headers = dict(extra or {})
+    if WORKER_TOKEN:
+        headers["Authorization"] = f"Bearer {WORKER_TOKEN}"
+    return headers
+
+
 def http_json(method: str, url: str, payload: dict | None = None, timeout: int = 30) -> tuple[int, dict | None]:
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"Content-Type": "application/json"} if data is not None else {}
+    headers = _auth_headers({"Content-Type": "application/json"} if data is not None else None)
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read()
@@ -72,7 +80,7 @@ def http_json(method: str, url: str, payload: dict | None = None, timeout: int =
 
 
 def http_get_bytes(url: str, timeout: int = 60) -> bytes:
-    req = urllib.request.Request(url, method="GET")
+    req = urllib.request.Request(url, headers=_auth_headers(), method="GET")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
 
@@ -81,7 +89,7 @@ def http_put_bytes(url: str, data: bytes, timeout: int = 180) -> None:
     req = urllib.request.Request(
         url,
         data=data,
-        headers={"Content-Type": "application/octet-stream"},
+        headers=_auth_headers({"Content-Type": "application/octet-stream"}),
         method="PUT",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:

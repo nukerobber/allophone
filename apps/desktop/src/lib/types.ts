@@ -109,6 +109,20 @@ export interface DictationPhrase {
   text: string;
   recorded: boolean;
   duration_ms: number | null;
+  is_custom?: boolean;
+}
+
+export interface LastDictationRecord {
+  raw_text: string;
+  final_text: string;
+  duration_ms: number;
+  timestamp: string;
+}
+
+export interface WhisperRuntimeStatus {
+  found: boolean;
+  resolved_path: string | null;
+  managed_dir: string;
 }
 
 export interface DictationModelInfo {
@@ -142,15 +156,19 @@ export interface TrainingJobRecord {
   created_at: string;
   updated_at: string;
   audio_shredded_at: string | null;
+  artifact_expires_at: string | null;
 }
 
 export interface DictationState {
   input_mode: InputMode;
   device_fingerprint: string;
   whisper_cli_path: string | null;
+  whisper_cli_detected: string | null;
+  punctuation_enabled: boolean;
   phrases: DictationPhrase[];
   active_model: DictationModelInfo | null;
   active_job: TrainingJobRecord | null;
+  last_dictation: LastDictationRecord | null;
 }
 
 export interface AppStateSnapshot {

@@ -121,29 +121,40 @@ fn send_mouse_wheel(delta_y: i32) -> Result<()> {
 
 fn send_unicode_text(text: &str) -> Result<()> {
     let mut seq = Vec::new();
-    for unit in text.encode_utf16() {
-        seq.push(INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: VIRTUAL_KEY(0),
-                    wScan: unit,
-                    dwFlags: KEYEVENTF_UNICODE,
-                    ..Default::default()
+    for ch in text.chars() {
+        if ch == '\r' {
+            continue;
+        }
+        if ch == '\n' {
+            seq.push(key_down(VK_RETURN));
+            seq.push(key_up(VK_RETURN));
+            continue;
+        }
+        let mut buf = [0_u16; 2];
+        for &mut unit in ch.encode_utf16(&mut buf) {
+            seq.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: VIRTUAL_KEY(0),
+                        wScan: unit,
+                        dwFlags: KEYEVENTF_UNICODE,
+                        ..Default::default()
+                    },
                 },
-            },
-        });
-        seq.push(INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: VIRTUAL_KEY(0),
-                    wScan: unit,
-                    dwFlags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
-                    ..Default::default()
+            });
+            seq.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: VIRTUAL_KEY(0),
+                        wScan: unit,
+                        dwFlags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                        ..Default::default()
+                    },
                 },
-            },
-        });
+            });
+        }
     }
     send_inputs(&seq)
 }

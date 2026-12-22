@@ -5,15 +5,17 @@ mod storage;
 use std::sync::{Arc, Mutex};
 
 use allophone_core_audio::list_input_devices;
-use allophone_dictation_engine::{build_dataset_tar, validate_ggml_model};
+use allophone_dictation_engine::{build_dataset_tar, detect_whisper_cli, validate_ggml_model};
 use allophone_protocol::{
     ActivationMode, AppStateSnapshot, AudioDeviceInfo, BaseWhisperModel, CreateTrainingJobRequest,
     DesktopAction, DictationModelInfo, FeedbackConfig, HudKind, HudNotification, InputMode,
     ListeningState, MatcherConfig, TrainingJobRecord, VadConfig, VoiceCommand,
+    WhisperRuntimeStatus,
 };
 use allophone_win_executor::{platform_executor, ActionExecutor, DryRunExecutor};
 use chrono::Utc;
 use std::path::PathBuf;
+use std::process::Command;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -399,7 +401,10 @@ fn get_dictation_clip_wav(
     phrase_id: String,
     state: State<'_, SharedEngine>,
 ) -> Result<tauri::ipc::Response, String> {
-    let valid_id = phrase_id.starts_with("phr-")
+    let valid_prefix = phrase_id.starts_with("phr-")
+        || phrase_id.starts_with("cst-")
+        || phrase_id.starts_with("cor-");
+    let valid_id = valid_prefix
         && phrase_id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-');
@@ -413,6 +418,242 @@ fn get_dictation_clip_wav(
     let bytes = std::fs::read(&wav_path)
         .map_err(|e| format!("Could not read recorded phrase audio: {e}"))?;
     Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+fn set_punctuation_enabled(
+    enabled: bool,
+    state: State<'_, SharedEngine>,
+    app: AppHandle,
+) -> Result<AppStateSnapshot, String> {
+    let snapshot = {
+        let mut guard = state.0.lock().unwrap();
+        guard
+            .store
+            .save_punctuation_enabled(enabled)
+            .map_err(|e| e.to_string())?;
+        guard.punctuation_enabled = enabled;
+        guard.snapshot()
+    };
+    let _ = app.emit("state-changed", &snapshot);
+    Ok(snapshot)
+}
+
+#[tauri::command]
+fn add_custom_dictation_phrase(
+    category: String,
+    text: String,
+    state: State<'_, SharedEngine>,
+    app: AppHandle,
+) -> Result<AppStateSnapshot, String> {
+    let clean_text = text.trim().to_string();
+    if clean_text.is_empty() {
+        return Err("Please enter a phrase or vocabulary sentence to add.".into());
+    }
+    let clean_cat = {
+        let c = category.trim();
+        if c.is_empty() {
+            "Custom".to_string()
+        } else {
+            c.to_string()
+        }
+    };
+    let phrase_id = format!("cst-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
+
+    let snapshot = {
+        let mut guard = state.0.lock().unwrap();
+        guard
+            .store
+            .add_custom_phrase(&phrase_id, &clean_cat, &clean_text)
+            .map_err(|e| e.to_string())?;
+        guard.dictation_phrases = guard
+            .store
+            .load_dictation_phrases()
+            .map_err(|e| e.to_string())?;
+        guard.snapshot()
+    };
+    let _ = app.emit("state-changed", &snapshot);
+    Ok(snapshot)
+}
+
+#[tauri::command]
+fn remove_custom_dictation_phrase(
+    phrase_id: String,
+    state: State<'_, SharedEngine>,
+    app: AppHandle,
+) -> Result<AppStateSnapshot, String> {
+    if !(phrase_id.starts_with("cst-") || phrase_id.starts_with("cor-")) {
+        return Err("Only custom phrases and saved corrections can be removed from the deck.".into());
+    }
+    let snapshot = {
+        let mut guard = state.0.lock().unwrap();
+        guard
+            .store
+            .remove_custom_phrase(&phrase_id)
+            .map_err(|e| e.to_string())?;
+        guard.dictation_phrases = guard
+            .store
+            .load_dictation_phrases()
+            .map_err(|e| e.to_string())?;
+        guard.snapshot()
+    };
+    let _ = app.emit("state-changed", &snapshot);
+    Ok(snapshot)
+}
+
+#[tauri::command]
+fn save_dictation_correction(
+    corrected_text: String,
+    state: State<'_, SharedEngine>,
+    app: AppHandle,
+) -> Result<AppStateSnapshot, String> {
+    let clean = corrected_text.trim().to_string();
+    if clean.is_empty() {
+        return Err("Please enter the corrected text for the last dictated clip.".into());
+    }
+
+    let snapshot = {
+        let mut guard = state.0.lock().unwrap();
+        let last = guard
+            .last_dictation
+            .clone()
+            .ok_or_else(|| "No recent dictated audio clip is available to save.".to_string())?;
+        let src_wav = guard.store.last_dictation_wav_path();
+        if !src_wav.exists() {
+            return Err("Recent dictated audio clip file is no longer available.".into());
+        }
+
+        let cor_id = format!("cor-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
+        let dst_wav = guard.store.dictation_clip_path(&cor_id);
+        std::fs::copy(&src_wav, &dst_wav)
+            .map_err(|e| format!("Failed to save correction audio clip: {e}"))?;
+        guard
+            .store
+            .add_custom_phrase(&cor_id, "Correction", &clean)
+            .map_err(|e| e.to_string())?;
+        guard
+            .store
+            .save_dictation_clip_entry(&cor_id, last.duration_ms)
+            .map_err(|e| e.to_string())?;
+
+        guard.last_dictation = None;
+        guard.dictation_phrases = guard
+            .store
+            .load_dictation_phrases()
+            .map_err(|e| e.to_string())?;
+        guard.snapshot()
+    };
+
+    let _ = app.emit("state-changed", &snapshot);
+    Ok(snapshot)
+}
+
+#[tauri::command]
+fn check_whisper_runtime(state: State<'_, SharedEngine>) -> WhisperRuntimeStatus {
+    let guard = state.0.lock().unwrap();
+    let managed = guard.store.runtime_dir().to_path_buf();
+    let detected = detect_whisper_cli(guard.whisper_cli_path.as_deref(), &managed);
+    WhisperRuntimeStatus {
+        found: detected.is_some(),
+        resolved_path: detected.map(|p| p.to_string_lossy().to_string()),
+        managed_dir: managed.to_string_lossy().to_string(),
+    }
+}
+
+/// One-click guided installer: downloads the official `whisper.cpp` Windows x64 binary zip
+/// over HTTPS from GitHub Releases, extracts it into `AppData/runtime/`, and activates `whisper-cli.exe`.
+#[tauri::command]
+async fn install_whisper_cli(
+    state: State<'_, SharedEngine>,
+    app: AppHandle,
+) -> Result<AppStateSnapshot, String> {
+    let runtime_dir = {
+        let guard = state.0.lock().unwrap();
+        guard.store.runtime_dir().to_path_buf()
+    };
+    std::fs::create_dir_all(&runtime_dir)
+        .map_err(|e| format!("Could not prepare runtime folder: {e}"))?;
+
+    let client = reqwest::Client::builder()
+        .user_agent("Allophone-Desktop/0.2")
+        .build()
+        .map_err(|e| format!("Failed to initialize HTTPS client: {e}"))?;
+
+    let release: serde_json::Value = client
+        .get("https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest")
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach GitHub Releases API: {e}"))?
+        .error_for_status()
+        .map_err(|e| format!("GitHub Releases API error: {e}"))?
+        .json()
+        .await
+        .map_err(|e| format!("Invalid GitHub release JSON: {e}"))?;
+
+    let asset_url = release["assets"]
+        .as_array()
+        .and_then(|assets| {
+            assets.iter().find_map(|a| {
+                let name = a["name"].as_str()?;
+                if name.eq_ignore_ascii_case("whisper-bin-x64.zip")
+                    || (name.to_ascii_lowercase().contains("bin-x64")
+                        && name.to_ascii_lowercase().ends_with(".zip"))
+                {
+                    a["browser_download_url"].as_str().map(ToOwned::to_owned)
+                } else {
+                    None
+                }
+            })
+        })
+        .ok_or_else(|| {
+            "Could not find whisper-bin-x64.zip in latest ggml-org/whisper.cpp release.".to_string()
+        })?;
+
+    let zip_bytes = client
+        .get(&asset_url)
+        .send()
+        .await
+        .map_err(|e| format!("Failed downloading whisper.cpp archive: {e}"))?
+        .error_for_status()
+        .map_err(|e| format!("Download failed with HTTP error: {e}"))?
+        .bytes()
+        .await
+        .map_err(|e| format!("Failed reading downloaded zip bytes: {e}"))?;
+
+    let zip_path = runtime_dir.join("whisper-bin-x64.zip");
+    std::fs::write(&zip_path, &zip_bytes)
+        .map_err(|e| format!("Failed saving whisper.cpp archive: {e}"))?;
+
+    // Windows 10/11 includes `tar.exe` natively, which unpacks `.zip` cleanly with zero external deps.
+    let extract_status = Command::new("tar")
+        .arg("-xf")
+        .arg(&zip_path)
+        .arg("-C")
+        .arg(&runtime_dir)
+        .status()
+        .map_err(|e| format!("Failed running tar extractor: {e}"))?;
+    let _ = std::fs::remove_file(&zip_path);
+
+    if !extract_status.success() {
+        return Err("Failed to extract whisper-bin-x64.zip into runtime folder.".into());
+    }
+
+    let installed = detect_whisper_cli(None, &runtime_dir).ok_or_else(|| {
+        "Extracted whisper.cpp archive, but could not locate whisper-cli.exe inside it.".to_string()
+    })?;
+    let installed_str = installed.to_string_lossy().to_string();
+
+    let snapshot = {
+        let mut guard = state.0.lock().unwrap();
+        guard
+            .store
+            .save_whisper_cli_path(&Some(installed_str.clone()))
+            .map_err(|e| e.to_string())?;
+        guard.whisper_cli_path = Some(installed_str);
+        guard.snapshot()
+    };
+    let _ = app.emit("state-changed", &snapshot);
+    Ok(snapshot)
 }
 
 #[tauri::command]
@@ -976,6 +1217,12 @@ pub fn run() {
             stop_recording_dictation_phrase,
             get_dictation_clip_wav,
             delete_dictation_phrase,
+            set_punctuation_enabled,
+            add_custom_dictation_phrase,
+            remove_custom_dictation_phrase,
+            save_dictation_correction,
+            check_whisper_runtime,
+            install_whisper_cli,
             submit_training_job,
             poll_training_job,
             download_and_activate_model,
