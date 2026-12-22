@@ -1,0 +1,28 @@
+Allophone — Developer One-Click Stack Launcher
+==============================================
+
+Prerequisites (Windows):
+  - Rust + MSVC Windows SDK:  winget install Rustlang.Rustup
+  - Node.js 20+:              winget install OpenJS.NodeJS.LTS
+  - Tauri v2 CLI:             cargo install tauri-cli --version "^2"
+  - Python 3 (optional):      for v0.2 trainer worker (stdlib-only in --dry-run mode)
+
+Usage:
+  1. Clone the repository:
+       git clone https://github.com/nukerobber/allophone.git
+       cd allophone
+
+  2. Double-click  scripts\dev\Start-Allophone-Dev.bat
+     (Or run from PowerShell anywhere with -RepoRoot):
+       .\Start-Allophone-Dev.ps1 -RepoRoot "C:\path\to\allophone"
+
+  Optional flags:
+    -RunTests       Run `cargo test --workspace` and `svelte-check` before launching
+    -SkipWorker     Do not start the Python trainer worker
+    -RealTraining   Run worker.py in full PyTorch PEFT LoRA mode instead of --dry-run
+
+What it runs in one go:
+  [1] Builds & starts `allophone-control-plane` on http://127.0.0.1:8787
+  [2] Starts `workers\whisper-trainer\worker.py --dry-run`
+  [3] Launches `cargo tauri dev` (Svelte 5 + Rust desktop app)
+  [4] Cleanly stops all background processes when you close Allophone or press Ctrl+C

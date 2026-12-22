@@ -45,7 +45,11 @@ Standard voice control software is trained on neurotypical speech and cuts users
   cargo install tauri-cli --version "^2"
   ```
 
-### 2. Run the Native Windows Desktop App
+### 2. One-Click Launchers (All-in-One)
+- **End Users (Self-Hosting v0.2 locally — no Rust/Node required):** Download **`Allophone_0.1.0_User_SelfHost_Kit.zip`** from [GitHub Releases](https://github.com/nukerobber/allophone/releases), unzip, and double-click **`Start-Allophone-User.bat`** (starts the local Control Plane, optional trainer worker, and installed Allophone Desktop app together).
+- **Developers (Full Stack from Source):** Double-click **`scripts\dev\Start-Allophone-Dev.bat`** (or run `.\scripts\dev\Start-Allophone-Dev.ps1 -RunTests`) to run the Control Plane, trainer worker, and `cargo tauri dev` in one go and stop them cleanly on exit.
+
+### 3. Manual CLI Commands (Developers)
 ```powershell
 cargo test --workspace
 cd apps\desktop
@@ -56,7 +60,7 @@ cargo tauri dev
 - Press **`Ctrl + Shift + Esc`** from any window to immediately pause listening.
 - You can also preview the Svelte UI in a browser without Rust via `npm run dev` inside `apps\desktop`.
 
-### 3. Run the Self-Hosted v0.2 Training Pipeline
+### 4. Manual v0.2 Training Pipeline Commands
 1. Start the Rust Control Plane:
    ```powershell
    cargo run -p allophone-control-plane

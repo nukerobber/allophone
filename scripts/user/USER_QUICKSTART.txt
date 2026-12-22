@@ -1,0 +1,19 @@
+Allophone — End-User Self-Host Quickstart
+=========================================
+
+1. If you only want v0.1 Voice Commands:
+   Just install Allophone_0.1.0_x64-setup.exe and open Allophone from the Start Menu.
+   You do NOT need this kit at all for v0.1!
+
+2. If you want to test or self-host the v0.2 Personal Dictation server locally:
+   - Extract this entire zip folder anywhere (for example, C:\Allophone-Server).
+   - Double-click:  Start-Allophone-User.bat
+   - It automatically starts:
+       [1] Local Control Plane server (http://127.0.0.1:8787)
+       [2] Local Whisper trainer worker (dry-run mode by default — no pip install needed!)
+       [3] Your installed Allophone Desktop app
+   - When finished, press ENTER in the launcher window to stop all background services cleanly.
+
+Optional real GPU/CPU LoRA training:
+   Run from PowerShell:  .\Start-Allophone-User.ps1 -RealTraining
+   (Requires PyTorch + transformers + peft + whisper.cpp; see WORKER_README.md)
