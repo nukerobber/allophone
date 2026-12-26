@@ -26,7 +26,7 @@
       group: 'Installing',
       question: 'Do I need Rust, Node.js, or Python?',
       answer:
-        'No for v0.1 Voice Commands. Just run the installer and open Allophone from the Start Menu. For local v0.2 self-hosting, unzip Allophone_0.1.0_User_SelfHost_Kit.zip and double-click Start-Allophone-User.bat. Python 3 is only needed if you run the local trainer worker.',
+        'No for v0.1 Voice Commands. Just run the installer and open Allophone from the Start Menu. For local v0.2 self-hosting, unzip Allophone_0.2.0_User_SelfHost_Kit.zip and double-click Start-Allophone-User.bat. Python 3 is only needed if you run the local trainer worker.',
     },
     {
       group: 'Voice & Mic',

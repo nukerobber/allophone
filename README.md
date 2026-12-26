@@ -46,7 +46,7 @@ Standard voice control software is trained on neurotypical speech and cuts users
   ```
 
 ### 2. One-Click Launchers (All-in-One)
-- **End Users (Self-Hosting v0.2 locally — no Rust/Node required):** Download **`Allophone_0.1.0_User_SelfHost_Kit.zip`** from [GitHub Releases](https://github.com/nukerobber/allophone/releases), unzip, and double-click **`Start-Allophone-User.bat`** (starts the local Control Plane, optional trainer worker, and installed Allophone Desktop app together).
+- **End Users (Self-Hosting v0.2 locally — no Rust/Node required):** Download **`Allophone_0.2.0_User_SelfHost_Kit.zip`** from [GitHub Releases](https://github.com/nukerobber/allophone/releases), unzip, and double-click **`Start-Allophone-User.bat`** (starts the local Control Plane, optional trainer worker, and installed Allophone Desktop app together).
 - **Developers (Full Stack from Source):** Double-click **`scripts\dev\Start-Allophone-Dev.bat`** (or run `.\scripts\dev\Start-Allophone-Dev.ps1 -RunTests`) to run the Control Plane, trainer worker, and `cargo tauri dev` in one go and stop them cleanly on exit.
 
 ### 3. Manual CLI Commands (Developers)

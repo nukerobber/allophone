@@ -35,8 +35,8 @@ Short answers to common problems, plus a 1-page cheat sheet you can keep handy.
 Early open-source builds are not code-signed yet. Click **More info**, then **Run anyway**. You can also check the file hash against `SHA256SUMS.txt` on the GitHub Release page, or build it yourself with `cargo tauri build`.
 
 **Do I need Rust, Node.js, or Python?**  
-No for v0.1 Voice Commands. Just run `Allophone_0.1.0_x64-setup.exe` and open Allophone from the Start Menu.  
-For local v0.2 self-hosting, unzip `Allophone_0.1.0_User_SelfHost_Kit.zip` and double-click `Start-Allophone-User.bat`. Python 3 is only needed if you run the local trainer worker.
+No for v0.1 Voice Commands. Just run `Allophone_0.2.0_x64-setup.exe` and open Allophone from the Start Menu.  
+For local v0.2 self-hosting, unzip `Allophone_0.2.0_User_SelfHost_Kit.zip` and double-click `Start-Allophone-User.bat`. Python 3 is only needed if you run the local trainer worker.
 
 ---
 

@@ -47,7 +47,7 @@ dependencies = [
 
 [[package]]
 name = "allophone-command-matcher"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "allophone-protocol",
  "rustfft",
@@ -56,7 +56,7 @@ dependencies = [
 
 [[package]]
 name = "allophone-control-plane"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "allophone-protocol",
  "anyhow",
@@ -74,7 +74,7 @@ dependencies = [
 
 [[package]]
 name = "allophone-core-audio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "allophone-protocol",
  "anyhow",
@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "allophone-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "allophone-command-matcher",
  "allophone-core-audio",
@@ -108,7 +108,7 @@ dependencies = [
 
 [[package]]
 name = "allophone-dictation-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "allophone-core-audio",
  "anyhow",
@@ -119,7 +119,7 @@ dependencies = [
 
 [[package]]
 name = "allophone-protocol"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "serde",
@@ -128,7 +128,7 @@ dependencies = [
 
 [[package]]
 name = "allophone-win-executor"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "allophone-protocol",
  "anyhow",

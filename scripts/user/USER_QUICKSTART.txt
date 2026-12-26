@@ -2,7 +2,7 @@ Allophone — End-User Self-Host Quickstart
 =========================================
 
 1. If you only want v0.1 Voice Commands:
-   Just install Allophone_0.1.0_x64-setup.exe and open Allophone from the Start Menu.
+   Just install Allophone_0.2.0_x64-setup.exe and open Allophone from the Start Menu.
    You do NOT need this kit at all for v0.1!
 
 2. If you want to test or self-host the v0.2 Personal Dictation server locally:

@@ -36,13 +36,13 @@ try {
     # 1. Locate allophone-control-plane.exe (bundled beside script or in repo target/release)
     $ControlPlaneCandidates = @(
         (Join-Path $ScriptDir "allophone-control-plane.exe"),
-        (Join-Path $ScriptDir "allophone-control-plane_0.1.0_windows-x64.exe"),
+        (Join-Path $ScriptDir "allophone-control-plane_0.2.0_windows-x64.exe"),
         (Join-Path $ScriptDir "..\..\target\release\allophone-control-plane.exe")
     )
     $ControlPlaneExe = $ControlPlaneCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 
     if (-not $ControlPlaneExe) {
-        throw "Could not find allophone-control-plane.exe next to this script. Download Allophone_0.1.0_User_SelfHost_Kit.zip from GitHub Releases."
+        throw "Could not find allophone-control-plane.exe next to this script. Download Allophone_0.2.0_User_SelfHost_Kit.zip from GitHub Releases."
     }
 
     Write-Host "[1/3] Starting local Control Plane on http://$BindAddr ..." -ForegroundColor White
@@ -109,7 +109,7 @@ try {
             Write-Host "      Allophone Desktop launched." -ForegroundColor Green
         } else {
             Write-Host "[3/3] Allophone Desktop is not installed yet." -ForegroundColor Yellow
-            Write-Host "      Install Allophone_0.1.0_x64-setup.exe from the GitHub Release, then open Allophone from the Start Menu." -ForegroundColor Yellow
+            Write-Host "      Install Allophone_0.2.0_x64-setup.exe from the GitHub Release, then open Allophone from the Start Menu." -ForegroundColor Yellow
         }
     }
 

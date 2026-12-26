@@ -104,7 +104,7 @@ Standard voice tools often miss names, medical words, or emails.
 ![Personal Whisper LoRA training job status and one-click whisper-cli runtime setup](images/04-dictation-training-and-runtime.png)
 
 1. Start your local training server:
-   - If you downloaded **Allophone_0.1.0_User_SelfHost_Kit.zip**, unzip it and double-click **Start-Allophone-User.bat**.
+   - If you downloaded **Allophone_0.2.0_User_SelfHost_Kit.zip**, unzip it and double-click **Start-Allophone-User.bat**.
    - If you are using a remote server, paste its `http://` or `https://` address into **Control Plane Endpoint** and click **Save & Test Connection**.
 2. Pick a **Base Whisper Model**:
    - **Whisper Tiny** is fastest for CPU testing.
