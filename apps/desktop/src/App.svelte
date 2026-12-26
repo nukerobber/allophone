@@ -14,8 +14,9 @@
   import RecordModal from './lib/components/RecordModal.svelte';
   import SettingsPanel from './lib/components/SettingsPanel.svelte';
   import DictationStudio from './lib/components/DictationStudio.svelte';
+  import HelpGuide from './lib/components/HelpGuide.svelte';
 
-  type TabId = 'commands' | 'dictation' | 'settings';
+  type TabId = 'commands' | 'dictation' | 'settings' | 'help';
 
   let appState = $state<AppStateSnapshot | null>(null);
   let devices = $state<AudioDeviceInfo[]>([]);
@@ -404,6 +405,15 @@
     >
       Speech &amp; Accessibility Settings
     </button>
+    <button
+      type="button"
+      class="tab-btn"
+      class:tab-active={activeTab === 'help'}
+      aria-current={activeTab === 'help' ? 'page' : undefined}
+      onclick={() => (activeTab = 'help')}
+    >
+      Help &amp; Guide
+    </button>
   </nav>
 
   <main id="main-content" class="main-content">
@@ -701,7 +711,7 @@
           announcement = 'Imported and activated local GGML Whisper model.';
         }}
       />
-    {:else}
+    {:else if activeTab === 'settings'}
       <SettingsPanel
         vadConfig={appState.vad_config}
         matcherConfig={appState.matcher_config}
@@ -724,6 +734,8 @@
         onTestSound={() => playFeedbackCue('waiting_confirm')}
         onToggleHighContrast={toggleHighContrast}
       />
+    {:else}
+      <HelpGuide onNavigateTab={(tab) => (activeTab = tab)} />
     {/if}
   </main>
 </div>
