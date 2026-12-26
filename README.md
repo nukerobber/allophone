@@ -72,9 +72,11 @@ cargo tauri dev
 
 ---
 
-## Community Principles
-- Read [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) for our screen-reader, keyboard, and vocal-fatigue UX standards.
-- Read [docs/PRIVACY.md](docs/PRIVACY.md) for our offline-first and zero-retention voice data contract.
+## Documentation & User Guides
+- **[Allophone v0.2 User Guide](docs/USER_GUIDE_V02.md)** — Plain-language walkthrough for new users covering Voice Commands, Guarded Mode, Personal Dictation (v0.2), Spoken Punctuation, and the Correction Loop.
+- **[Troubleshooting, FAQ & Printable Cheat Sheet](docs/TROUBLESHOOTING_AND_FAQ.md)** — Extra help, Windows tips, hotkeys, and local data backup/deletion instructions.
+- **[Accessibility Contract](docs/ACCESSIBILITY.md)** — Screen-reader, keyboard, and vocal-fatigue UX standards.
+- **[Privacy & Voice Data Contract](docs/PRIVACY.md)** — Offline-first and zero-retention voice data guarantees.
 
 ## License
 Dual-licensed under **MIT** ([LICENSE-MIT](LICENSE-MIT)) or **Apache-2.0** at your option.
